@@ -109,6 +109,17 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
 .vitem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:9px 8px 9px 12px;cursor:pointer}
 .vitem:hover{border-color:#3a414d}
 .vitem.on{border-color:var(--key);background:var(--key-tint)}
+.binbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.lapbox{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px;margin-bottom:10px}
+.laphead{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.lapcrumbs{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;font-size:13px}
+.lapcrumbs button{background:none;border:0;padding:3px 4px;border-radius:6px;color:var(--muted);cursor:pointer;font:inherit}
+.lapcrumbs button:hover{color:var(--fg);background:var(--panel-2)}
+.lapcrumbs b{padding:3px 4px}
+.laplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;max-height:340px;overflow:auto}
+.laplist .vitem{grid-template-columns:auto minmax(0,1fr) auto;padding:8px 10px}
+.lapico{color:var(--muted);display:flex}
+.lapbox .fine:empty{display:none}
 .vname{font:500 13px/1.35 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vmeta{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
 .chip{font:600 11px/1 var(--body);letter-spacing:.02em;padding:4px 7px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);color:#c9c5bd;white-space:nowrap}
@@ -308,10 +319,16 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
 
     <aside class="bins">
       <section>
-        <div class="bin-head"><h2>Videos</h2><label class="btn primary small" for="videoInput" tabindex="0">Add videos</label></div>
+        <div class="bin-head"><h2>Videos</h2><div class="binbtns"><button id="lapBtn" class="btn small" type="button">From laptop</button><label class="btn primary small" for="videoInput" tabindex="0">Add videos</label></div></div>
         <input id="videoInput" type="file" accept="video/*,image/*,.mkv,.mp4,.webm,.mov,.jpg,.jpeg,.png,.webp" multiple hidden>
+        <div class="lapbox" id="lapBox" hidden>
+          <div class="laphead"><div class="lapcrumbs" id="lapCrumbs"></div><button class="x" id="lapClose" type="button" aria-label="Close">×</button></div>
+          <ul class="laplist" id="lapList"></ul>
+          <p class="fine" id="lapNote"></p>
+        </div>
         <ul class="vlist" id="videoList"></ul>
         <p class="fine">Videos play straight from this device's storage. Nothing is uploaded. Pictures picked here are added to Backdrops.</p>
+        <p class="fine">From laptop plays videos from a folder you share in Quest Dock on your laptop, through the USB cable, without copying them. Your laptop videos stay in this list for next time.</p>
       </section>
       <section>
         <div class="bin-head"><h2>Backdrops</h2><label class="btn small" for="imageInput" tabindex="0">Add pictures &amp; clips</label></div>
@@ -617,7 +634,8 @@ class VideoSource {
     const el = this.el = document.createElement('video');
     el.playsInline = true; el.preload = 'auto'; el.setAttribute('playsinline', '');
     el.volume = clamp(S.volume, 0, 1);
-    this.url = URL.createObjectURL(file); el.src = this.url;
+    if (typeof file === 'string') { el.crossOrigin = 'anonymous'; this.url = null; el.src = file; }   // a laptop video
+    else { this.url = URL.createObjectURL(file); el.src = this.url; }
     $('vbin').appendChild(el);
     this.tex = new THREE.VideoTexture(el); setupVideoTex(this.tex);
     this.ready = false; this.lastRvfc = 0; this.lastT = -1;
@@ -648,7 +666,7 @@ class VideoSource {
     if (el.readyState < 2 || now - this.lastRvfc < 150) return;
     if (el.currentTime !== this.lastT) { this.lastT = el.currentTime; this.tex.needsUpdate = true; }
   }
-  dispose() { const el = this.el; el.pause(); el.removeAttribute('src'); el.load(); el.remove(); URL.revokeObjectURL(this.url); this.tex.dispose(); this.el = null; }
+  dispose() { const el = this.el; el.pause(); el.removeAttribute('src'); el.load(); el.remove(); if (this.url) URL.revokeObjectURL(this.url); this.tex.dispose(); this.el = null; }
 }
 
 class DemoSource {
@@ -1788,7 +1806,7 @@ async function selectVideo(i, autoplay) {
     if (current.source.kind === 'video') { current.source.dispose(); current.source = null; }
   }
   current = item;
-  if (!item.source) item.source = new VideoSource(item.file);
+  if (!item.source) item.source = new VideoSource(item.laptop ? lapFileUrl(item.laptop) : item.file);
   stopMaskWatch();
   const raw = store.get('v:' + item.key, null);
   // Passthrough files set up by the older version (before the mask mode existed) get checked again.
@@ -1798,6 +1816,13 @@ async function selectVideo(i, autoplay) {
   apply(); syncControls(); renderVideoList(); panelDirty = true;
   try { await item.source.loaded; }
   catch (e) {
+    if (item.laptop) {
+      // Work out whether the laptop is unreachable or the file can't be played.
+      const why = await lapGet('folders').then(() => null, (err) => err.message);
+      if (current === item) { item.source.dispose(); item.source = null; }
+      toast(why ? LAP_WHY[why] || why : 'Couldn’t play that video from the laptop. It may have been moved, or this browser can’t play it (MP4 with H.264 or H.265 works best).', 8000);
+      return;
+    }
     toast('This file can’t be played in this browser. MP4 with H.264 or H.265 works best.', 5000);
     return;
   }
@@ -2052,6 +2077,7 @@ function renderVideoList() {
     if (st.matte === 'color') chip('screen color', 'key');
     else if (st.matte === 'packed') chip('passthrough mask', 'key');
     else if (v.pass && maskWatch && maskWatch.item === v) chip('checking for mask…');
+    if (v.laptop) chip('laptop');
     if (v.size) chip(v.size >= 1073741824 ? (v.size / 1073741824).toFixed(1) + ' GB' : v.size >= 1048576 ? Math.round(v.size / 1048576) + ' MB' : Math.max(1, Math.round(v.size / 1024)) + ' KB');
     box.append(nm, meta); li.appendChild(box);
     if (!v.demo) {
@@ -2066,6 +2092,7 @@ function renderVideoList() {
 }
 function removeVideo(v) {
   const i = videos.indexOf(v);
+  if (v.laptop) { lapSaved = lapSaved.filter(L => !(L.f === v.laptop.f && L.p === v.laptop.p)); store.set('lapVideos', lapSaved); }
   if (v === current) { if (v.source) v.source.dispose(); v.source = null; current = null; videos.splice(i, 1); selectVideo(Math.max(0, i - 1), false); }
   else { videos.splice(i, 1); renderVideoList(); }
 }
@@ -2747,6 +2774,100 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
+/* ---------- laptop videos: streamed from Quest Dock on the laptop, through the USB cable ---------- */
+// Quest Dock serves the folders shared in its Stream tab on 127.0.0.1, and tunnels that address into the
+// Quest over the cable. Its "Open Greenroom on the Quest" button opens this page with #laptop=PORT.KEY.
+let laptop = store.get('laptop', null);   // {port, key}
+let lapSaved = (store.get('lapVideos', []) || []).filter(L => L && L.f && L.p);   // [{f, fname, p, name, size}]
+function takeLaptopHash() {
+  const m = location.hash.match(/(?:^#|&)laptop=(\d{2,5})\.([A-Za-z0-9]{16,64})/);
+  if (!m) return false;
+  laptop = { port: +m[1], key: m[2] }; store.set('laptop', laptop);
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+takeLaptopHash();
+window.addEventListener('hashchange', () => { if (takeLaptopHash()) { toast('Connected to your laptop. Pick a video under From laptop.', 5000); lapOpen(null); } });
+const lapQuery = (what, params) => 'http://127.0.0.1:' + laptop.port + '/v1/' + what + '?' + new URLSearchParams({ ...params, k: laptop.key });
+const lapFileUrl = (L) => laptop ? lapQuery('file', { f: L.f, p: L.p }) : 'about:blank';
+async function lapGet(what, params = {}) {
+  if (!laptop) throw new Error('nokey');
+  let r;
+  try { r = await fetch(lapQuery(what, params), { cache: 'no-store' }); } catch (e) { throw new Error('offline'); }
+  if (r.status === 401) throw new Error('key');
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong on the laptop.');
+  return d;
+}
+const LAP_WHY = {
+  nokey: 'To connect your laptop: in Quest Dock on the laptop, open Stream and click Open Greenroom on the Quest.',
+  key: 'Your laptop doesn’t know this headset any more. In Quest Dock on the laptop, open Stream and click Open Greenroom on the Quest.',
+  offline: 'Can’t reach the laptop. Plug the Quest into it with the USB cable and keep Quest Dock open. (If the browser asked to connect to other apps on this device, choose Allow.)',
+};
+const ICO_DIR = '<svg width="17" height="17" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
+const ICO_VID = '<svg width="17" height="17" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2" fill="currentColor"/><path d="M17 10l4-3v10l-4-3z" fill="currentColor"/></svg>';
+const fmtSize = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+let lapSeq = 0;
+// Browse the laptop: no folder = the shared folders; otherwise a path inside one.
+async function lapOpen(folder, p = '') {
+  const seq = ++lapSeq;
+  $('lapBox').hidden = false;
+  const list = $('lapList'), crumbs = $('lapCrumbs'), note = $('lapNote');
+  crumbs.textContent = ''; list.textContent = ''; note.textContent = 'Loading…';
+  const crumb = (label, go) => { const b = document.createElement(go ? 'button' : 'b'); b.textContent = label; if (go) { b.type = 'button'; b.onclick = go; } crumbs.appendChild(b); };
+  const sep = () => { const s = document.createElement('span'); s.className = 'muted'; s.textContent = '›'; crumbs.appendChild(s); };
+  crumb('Laptop', folder ? () => lapOpen(null) : null);
+  if (folder) {
+    const parts = p ? p.split('/') : [];
+    sep(); crumb(folder.name, parts.length ? () => lapOpen(folder, '') : null);
+    parts.forEach((part, i) => { sep(); crumb(part, i < parts.length - 1 ? () => lapOpen(folder, parts.slice(0, i + 1).join('/')) : null); });
+  }
+  const row = (ico, name, meta, onPick) => {
+    const li = document.createElement('li'); li.className = 'vitem'; li.tabIndex = 0; li.setAttribute('role', 'button');
+    const ic = document.createElement('span'); ic.className = 'lapico'; ic.innerHTML = ico;
+    const nm = document.createElement('div'); nm.className = 'vname'; nm.textContent = name; nm.title = name;
+    const m = document.createElement('span'); m.className = 'muted'; m.style.fontSize = '12px'; m.textContent = meta || '';
+    li.append(ic, nm, m);
+    li.addEventListener('click', onPick);
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } });
+    list.appendChild(li);
+  };
+  try {
+    if (!folder) {
+      const d = await lapGet('folders'); if (seq !== lapSeq) return;
+      for (const f of d.folders) row(ICO_DIR, f.name, '', () => lapOpen(f, ''));
+      note.textContent = d.folders.length ? '' : 'No folders shared yet. In Quest Dock on the laptop, open Stream and share a folder of videos.';
+    } else {
+      const d = await lapGet('ls', { f: folder.id, p }); if (seq !== lapSeq) return;
+      const sub = (n) => p ? p + '/' + n : n;
+      for (const x of d.dirs) row(ICO_DIR, x.name, '', () => lapOpen(folder, sub(x.name)));
+      for (const x of d.files) row(ICO_VID, x.name, fmtSize(x.size), () => addLaptopVideo({ f: folder.id, fname: folder.name, p: sub(x.name), name: x.name, size: x.size }));
+      note.textContent = d.dirs.length || d.files.length ? '' : 'No videos in this folder.';
+    }
+  } catch (e) {
+    if (seq !== lapSeq) return;
+    note.textContent = LAP_WHY[e.message] || e.message;
+  }
+}
+function laptopItem(L) {
+  const { r, hints, pass } = detectFromName(L.name);
+  // Same key as the same file picked with Add videos, so its settings carry over.
+  return { id: 'v' + Math.random().toString(36).slice(2, 9), name: L.name, size: L.size, key: L.name + '|' + L.size, laptop: L, detected: r, hints, pass, source: null };
+}
+function addLaptopVideo(L) {
+  const key = L.name + '|' + L.size;
+  let i = videos.findIndex(v => v.key === key);
+  if (i < 0) {
+    videos.push(laptopItem(L)); i = videos.length - 1;
+    lapSaved.push(L); store.set('lapVideos', lapSaved);
+  }
+  renderVideoList(); selectVideo(i, false);
+  toast(L.name + ' is ready. Press play.', 3500);
+}
+$('lapBtn').addEventListener('click', () => { if ($('lapBox').hidden) lapOpen(null); else $('lapBox').hidden = true; });
+$('lapClose').addEventListener('click', () => { $('lapBox').hidden = true; });
+for (const L of lapSaved) if (!videos.some(v => v.key === L.name + '|' + L.size)) videos.push(laptopItem(L));
+
 /* ---------- boot ---------- */
 async function boot() {
   const saved = await idb.all();
@@ -2812,6 +2933,7 @@ window.__greenroom = {
   get walls() { return walls; }, get maskWatch() { return maskWatch; }, get shows() { return shows; }, wallObjs, slideCache, newShow, addToShow, deleteShow, addImages, skipSlide, toggleClipSound, get clipStubs() { return clipStubs; }, bgs,
   setClipLevel, clipLevel, setMainVolume, volTarget, nudgeVolume, vrNotice, hud, hcanvas, get current() { return current; },
   addLink, retryLink, startShare, endShare, removeBg, get links() { return links; }, get bgId() { return S.bgId; },
+  lapOpen, addLaptopVideo, get laptop() { return laptop; },
   importFolders, groupByFolder, walkEntry, deleteShow, updateShow, showPics, bgFromBlob, get booted() { return booted; },
   drawPanel: () => { drawPanel(new Set()); return pcanvas.toDataURL('image/png'); },
 };
