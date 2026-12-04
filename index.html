@@ -309,10 +309,18 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
             <button id="showNew" class="btn small primary" type="button">New slideshow</button>
             <label class="btn small" for="folderInput" tabindex="0">Slideshow from folder</label>
             <input id="folderInput" type="file" webkitdirectory multiple hidden>
+            <button id="lapShowBtn" class="btn small" type="button">Slideshow from laptop</button>
             <span class="fine" style="margin:0">or drop pictures or folders here</span>
+          </div>
+          <div class="lapbox" id="lapSBox" hidden style="margin-top:10px">
+            <div class="laphead"><div class="lapcrumbs" id="lapSCrumbs"></div><button class="x" id="lapSClose" type="button" aria-label="Close">×</button></div>
+            <ul class="laplist" id="lapSList"></ul>
+            <p class="fine" id="lapSNote"></p>
+            <div class="sbtns" id="lapSAct" hidden><button class="btn small primary" id="lapSMake" type="button">Make a slideshow from this folder</button></div>
           </div>
           <p class="fine">A slideshow is a frame that cycles through its own pictures and video clips. Hang it and move it like any picture. Video clips play to the end before it moves on, and a picture or clip can be in several slideshows.</p>
           <p class="fine">A folder becomes a slideshow named after it, and each subfolder becomes one too. Folder pictures stay inside their slideshow: they don't show up in Backdrops or the photo wall, they load only when it's their turn, and deleting the slideshow deletes them.</p>
+          <p class="fine">Slideshow from laptop uses a folder you share in Quest Dock on your laptop (Stream tab): the pictures stay on the laptop and come through the USB cable when it's their turn, already scaled to slide size. Add or remove pictures in that folder and press Refresh from laptop to update it.</p>
           <ul class="showlist" id="showList"></ul>
         </fieldset>
       </div>
@@ -1236,8 +1244,19 @@ function releaseSlide(picId) { if (!picId || isClip(bgById(picId))) return; cons
 // Decode a folder picture at slide size, straight from its stored file.
 async function loadLazySlide(b, e) {
   try {
+    let src = b.blob;
+    if (b.lap) {   // a laptop picture: Quest Dock sends it scaled to slide size and upright
+      const r = await fetch(lapPicUrl(b.lap.f, b.lap.p, SLIDE_MAX));
+      if (!r.ok) throw new Error('laptop');
+      src = await r.blob();
+      if (e.gone) return;
+      if (!b.sized) {   // a format Quest Dock passes on as it is: measure it here first
+        const full = await createImageBitmap(src, { imageOrientation: 'from-image' });
+        b.aspect = full.width / full.height; b.sized = true; full.close();
+      }
+    }
     const a = b.aspect || 1.5, rw = a >= 1 ? SLIDE_MAX : Math.round(SLIDE_MAX * a), rh = a >= 1 ? Math.round(SLIDE_MAX / a) : SLIDE_MAX;
-    const bmp = await createImageBitmap(b.blob, { resizeWidth: Math.max(1, rw), resizeHeight: Math.max(1, rh), resizeQuality: 'high', imageOrientation: 'from-image' });
+    const bmp = await createImageBitmap(src, { resizeWidth: Math.max(1, rw), resizeHeight: Math.max(1, rh), resizeQuality: 'high', imageOrientation: 'from-image' });
     if (e.gone) { bmp.close(); return; }
     e.tex.image = bitmapToCanvas(bmp); e.tex.needsUpdate = true;
   } catch (err) { e.failed = true; }
@@ -1693,7 +1712,7 @@ function renderShows() {
     const del = document.createElement('button'); del.type = 'button'; del.className = 'sdel'; del.textContent = 'Delete';
     del.addEventListener('click', () => {
       if (del.classList.contains('armed')) { deleteShow(sh.id); return; }
-      const nOwn = bgs.filter(b => b.owner === sh.id).length;
+      const nOwn = bgs.filter(b => b.owner === sh.id && !b.lap).length;
       del.classList.add('armed'); del.textContent = nOwn ? 'Click again: deletes its ' + nOwn + (nOwn === 1 ? ' item' : ' items') + ' too' : 'Click again to delete';
       setTimeout(() => { del.classList.remove('armed'); del.textContent = 'Delete'; }, 3000);
     });
@@ -1706,6 +1725,7 @@ function renderShows() {
       const t = document.createElement('div'); t.className = 'sthumb' + (isClip(b) ? ' vid' : ''); t.title = b.name;
       const img = document.createElement('img'); img.src = b.thumb; img.alt = ''; img.loading = 'lazy';
       const own = b.owner === sh.id;
+      if (own && b.lap) { t.appendChild(img); strip.appendChild(t); continue; }   // laptop pictures are managed in the laptop folder
       const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×';
       x.setAttribute('aria-label', own ? 'Delete ' + b.name : 'Remove ' + b.name + ' from ' + sh.name);
       if (own) x.title = 'Delete this picture';
@@ -1744,7 +1764,13 @@ function renderShows() {
     pickBtn.addEventListener('click', () => { if (openPickers.has(sh.id)) openPickers.delete(sh.id); else openPickers.add(sh.id); renderShows(); });
     const hang = document.createElement('button'); hang.type = 'button'; hang.className = 'btn small primary'; hang.textContent = 'Hang';
     hang.addEventListener('click', () => { const w = addWall('show:' + sh.id, view.yaw * 180 / Math.PI, view.pitch * 180 / Math.PI); if (w) toast('Hung ' + sh.name + '. Adjust it under Pictures around you, or move it with the controller in VR.'); });
-    btns.append(addLab, addIn, pickBtn, hang); li.appendChild(btns);
+    if (sh.laptop) {
+      const ref = document.createElement('button'); ref.type = 'button'; ref.className = 'btn small'; ref.textContent = 'Refresh from laptop';
+      ref.title = 'From the laptop folder ' + [sh.laptop.fname, sh.laptop.p].filter(Boolean).join(' / ');
+      ref.addEventListener('click', async () => { ref.disabled = true; if (await syncLapShow(sh)) toast(sh.name + ' is up to date: ' + sh.lapPics.length + (sh.lapPics.length === 1 ? ' picture.' : ' pictures.')); ref.disabled = false; });
+      btns.append(ref, pickBtn, hang);
+    } else btns.append(addLab, addIn, pickBtn, hang);
+    li.appendChild(btns);
     // library picker: tap to put a picture in or take it out
     if (openPickers.has(sh.id)) {
       const grid = document.createElement('div'); grid.className = 'spick';
@@ -2798,7 +2824,11 @@ function takeLaptopHash() {
   return true;
 }
 takeLaptopHash();
-window.addEventListener('hashchange', () => { if (takeLaptopHash()) { toast('Connected to your laptop. Pick a video under From laptop.', 5000); lapOpen(null); } });
+window.addEventListener('hashchange', () => {
+  if (!takeLaptopHash()) return;
+  toast('Connected to your laptop. Pick a video under From laptop.', 5000); lapOpen(null);
+  for (const sh of shows) if (sh.laptop) syncLapShow(sh, true);
+});
 const lapQuery = (what, params) => 'http://127.0.0.1:' + laptop.port + '/v1/' + what + '?' + new URLSearchParams({ ...params, k: laptop.key });
 const lapFileUrl = (L) => laptop ? lapQuery('file', { f: L.f, p: L.p }) : 'about:blank';
 async function lapGet(what, params = {}) {
@@ -2818,20 +2848,26 @@ const LAP_WHY = {
 const ICO_DIR = '<svg width="17" height="17" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
 const ICO_VID = '<svg width="17" height="17" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2" fill="currentColor"/><path d="M17 10l4-3v10l-4-3z" fill="currentColor"/></svg>';
 const fmtSize = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-let lapSeq = 0;
-// Browse the laptop: no folder = the shared folders; otherwise a path inside one.
-async function lapOpen(folder, p = '') {
-  const seq = ++lapSeq;
-  $('lapBox').hidden = false;
-  const list = $('lapList'), crumbs = $('lapCrumbs'), note = $('lapNote');
+// Browse the laptop's shared folders. Two of these: one picks videos to watch, one makes slideshows.
+const LAP_UI = {
+  vid: { box: 'lapBox', crumbs: 'lapCrumbs', list: 'lapList', note: 'lapNote', seq: 0 },
+  show: { box: 'lapSBox', crumbs: 'lapSCrumbs', list: 'lapSList', note: 'lapSNote', seq: 0 },
+};
+const lapAt = { folder: null, p: '' };   // where the slideshow browser is
+async function lapBrowse(mode, folder, p = '') {
+  const ui = LAP_UI[mode], seq = ++ui.seq;
+  $(ui.box).hidden = false;
+  const list = $(ui.list), crumbs = $(ui.crumbs), note = $(ui.note);
   crumbs.textContent = ''; list.textContent = ''; note.textContent = 'Loading…';
-  const crumb = (label, go) => { const b = document.createElement(go ? 'button' : 'b'); b.textContent = label; if (go) { b.type = 'button'; b.onclick = go; } crumbs.appendChild(b); };
+  if (mode === 'show') { lapAt.folder = folder; lapAt.p = p; $('lapSAct').hidden = true; }
+  const go = (f, q) => () => lapBrowse(mode, f, q);
+  const crumb = (label, fn) => { const b = document.createElement(fn ? 'button' : 'b'); b.textContent = label; if (fn) { b.type = 'button'; b.onclick = fn; } crumbs.appendChild(b); };
   const sep = () => { const s = document.createElement('span'); s.className = 'muted'; s.textContent = '›'; crumbs.appendChild(s); };
-  crumb('Laptop', folder ? () => lapOpen(null) : null);
+  crumb('Laptop', folder ? go(null, '') : null);
   if (folder) {
     const parts = p ? p.split('/') : [];
-    sep(); crumb(folder.name, parts.length ? () => lapOpen(folder, '') : null);
-    parts.forEach((part, i) => { sep(); crumb(part, i < parts.length - 1 ? () => lapOpen(folder, parts.slice(0, i + 1).join('/')) : null); });
+    sep(); crumb(folder.name, parts.length ? go(folder, '') : null);
+    parts.forEach((part, i) => { sep(); crumb(part, i < parts.length - 1 ? go(folder, parts.slice(0, i + 1).join('/')) : null); });
   }
   const row = (ico, name, meta, onPick) => {
     const li = document.createElement('li'); li.className = 'vitem'; li.tabIndex = 0; li.setAttribute('role', 'button');
@@ -2845,21 +2881,116 @@ async function lapOpen(folder, p = '') {
   };
   try {
     if (!folder) {
-      const d = await lapGet('folders'); if (seq !== lapSeq) return;
-      for (const f of d.folders) row(ICO_DIR, f.name, '', () => lapOpen(f, ''));
-      note.textContent = d.folders.length ? '' : 'No folders shared yet. In Quest Dock on the laptop, open Stream and share a folder of videos.';
+      const d = await lapGet('folders'); if (seq !== ui.seq) return;
+      for (const f of d.folders) row(ICO_DIR, f.name, '', go(f, ''));
+      note.textContent = d.folders.length ? '' : 'No folders shared yet. In Quest Dock on the laptop, open Stream and share a folder' + (mode === 'show' ? ' of pictures.' : ' of videos.');
     } else {
-      const d = await lapGet('ls', { f: folder.id, p }); if (seq !== lapSeq) return;
+      const d = await lapGet('ls', mode === 'show' ? { f: folder.id, p, pics: 1 } : { f: folder.id, p }); if (seq !== ui.seq) return;
       const sub = (n) => p ? p + '/' + n : n;
-      for (const x of d.dirs) row(ICO_DIR, x.name, '', () => lapOpen(folder, sub(x.name)));
-      for (const x of d.files) row(ICO_VID, x.name, fmtSize(x.size), () => addLaptopVideo({ f: folder.id, fname: folder.name, p: sub(x.name), name: x.name, size: x.size }));
-      note.textContent = d.dirs.length || d.files.length ? '' : 'No videos in this folder.';
+      for (const x of d.dirs) row(ICO_DIR, x.name, '', go(folder, sub(x.name)));
+      if (mode === 'vid') {
+        for (const x of d.files) row(ICO_VID, x.name, fmtSize(x.size), () => addLaptopVideo({ f: folder.id, fname: folder.name, p: sub(x.name), name: x.name, size: x.size }));
+        note.textContent = d.dirs.length || d.files.length ? '' : 'No videos in this folder.';
+      } else {
+        const n = d.pics.length;
+        note.textContent = n ? n + (n === 1 ? ' picture here.' : ' pictures here.') + (d.dirs.length ? ' Subfolders with pictures become slideshows too.' : '')
+          : d.dirs.length ? 'No pictures right here. Open a folder, or make slideshows from its subfolders.' : 'No pictures in this folder.';
+        $('lapSAct').hidden = !(n || d.dirs.length);
+      }
     }
   } catch (e) {
-    if (seq !== lapSeq) return;
+    if (seq !== ui.seq) return;
     note.textContent = LAP_WHY[e.message] || e.message;
   }
 }
+const lapOpen = (folder, p) => lapBrowse('vid', folder, p);
+
+/* laptop slideshows: a slideshow that shows the pictures of a shared laptop folder */
+const lapPicUrl = (f, p, max) => laptop ? lapQuery('pic', { f, p, max }) : 'about:blank';
+const lapPicId = (sh, p) => 'L' + sh.id + ':' + p;
+const lapPicPath = (sh, name) => sh.laptop.p ? sh.laptop.p + '/' + name : name;
+function lapPicBg(sh, x) {
+  return { id: lapPicId(sh, x.p), name: x.name.replace(/\.[^.]+$/, ''), kind: 'user', owner: sh.id, lap: { f: sh.laptop.f, p: x.p },
+    aspect: x.w && x.h ? x.w / x.h : 1.5, sized: !!(x.w && x.h), thumb: lapPicUrl(sh.laptop.f, x.p, 320), tex: null, lazy: true, avg: [0.1, 0.1, 0.1] };
+}
+// Make the slideshow's pictures match its saved list of laptop pictures (keeping any library pictures added to it).
+function applyLapPics(sh) {
+  const want = new Map((sh.lapPics || []).map(x => [lapPicId(sh, x.p), x]));
+  for (const b of bgs.filter(b => b.owner === sh.id && b.lap)) {
+    if (want.has(b.id) && b.lap.f === sh.laptop.f) continue;
+    bgs.splice(bgs.indexOf(b), 1);
+    const e = slideCache.get(b.id); if (e) { e.gone = true; e.tex.dispose(); slideCache.delete(b.id); }
+  }
+  for (const [id, x] of want) {
+    const b = bgById(id);
+    if (!b) bgs.push(lapPicBg(sh, x));
+    else { b.thumb = lapPicUrl(sh.laptop.f, x.p, 320); if (x.w && x.h) { b.aspect = x.w / x.h; b.sized = true; } }
+  }
+  const mine = 'L' + sh.id + ':';
+  sh.pics = [...want.keys(), ...sh.pics.filter(id => !id.startsWith(mine))];
+}
+const lapPicsFrom = (sh, d) => d.pics.map(x => ({ p: lapPicPath(sh, x.name), name: x.name, w: x.w || 0, h: x.h || 0 }));
+async function syncLapShow(sh, quiet) {
+  try {
+    let d;
+    try { d = await lapGet('ls', { f: sh.laptop.f, p: sh.laptop.p, pics: 1 }); }
+    catch (e) {
+      if (LAP_WHY[e.message]) throw e;
+      // The folder was shared again (it gets a new id): find it by name.
+      const fs = (await lapGet('folders')).folders.find(f => f.name === sh.laptop.fname);
+      if (!fs) throw new Error('The laptop folder ' + sh.laptop.fname + ' isn’t shared any more. Share it again in Quest Dock’s Stream tab.');
+      sh.laptop.f = fs.id;
+      d = await lapGet('ls', { f: sh.laptop.f, p: sh.laptop.p, pics: 1 });
+    }
+    if (!showById(sh.id)) return false;
+    sh.lapPics = lapPicsFrom(sh, d);
+    applyLapPics(sh); saveShows();
+    renderShows(); renderWallPick(); renderWallList(); panelDirty = true;
+    return true;
+  } catch (e) {
+    if (!quiet) toast(LAP_WHY[e.message] || e.message, 8000);
+    return false;
+  }
+}
+// The folder you're in, and each subfolder with pictures, becomes its own slideshow (as with folders on this device).
+async function makeLapShows(folder, p) {
+  const btn = $('lapSMake'); btn.disabled = true;
+  toast('Reading the laptop folder…', 60000);
+  const groups = []; let nDirs = 0;
+  async function walk(rel, depth) {
+    const d = await lapGet('ls', { f: folder.id, p: rel, pics: 1 });
+    if (d.pics.length) groups.push({ rel, d });
+    if (depth < 5) for (const x of d.dirs) { if (++nDirs > 80) return; await walk(rel ? rel + '/' + x.name : x.name, depth + 1); }
+  }
+  try { await walk(p, 0); }
+  catch (e) { toast(LAP_WHY[e.message] || e.message, 8000); btn.disabled = false; return; }
+  btn.disabled = false;
+  if (!groups.length) { toast('No pictures in that folder or its subfolders.'); return; }
+  const base = (rel) => rel ? rel.split('/').pop() : folder.name;
+  const made = [];
+  for (const g of groups) {
+    const parts = g.rel ? g.rel.split('/') : [];
+    const twin = groups.filter(x => base(x.rel) === base(g.rel)).length > 1;
+    const name = twin && parts.length > 1 ? parts.slice(-2).join(' / ') : base(g.rel);
+    let sh = shows.find(x => x.laptop && x.laptop.fname === folder.name && x.laptop.p === g.rel);   // already made: update it
+    const fresh = !sh;
+    if (!sh) sh = newShow([], name, { folder: true, laptop: { f: folder.id, fname: folder.name, p: g.rel }, lapPics: [] });
+    sh.laptop.f = folder.id;
+    sh.lapPics = lapPicsFrom(sh, g.d);
+    applyLapPics(sh);
+    if (fresh) sh.shape = shapeFor(sh.lapPics.filter(x => x.w && x.h).map(x => x.w / x.h));
+    made.push(sh);
+  }
+  saveShows(); renderShows(); renderWallPick(); renderWallList(); panelDirty = true;
+  $('lapSBox').hidden = true;
+  const n = (sh) => sh.lapPics.length + (sh.lapPics.length === 1 ? ' picture' : ' pictures');
+  toast(made.length === 1 ? 'Made the slideshow ' + made[0].name + ' with ' + n(made[0]) + '. Use its Hang button, or hang it from the VR menu.'
+    : 'Made ' + made.length + ' slideshows: ' + made.slice(0, 6).map(sh => sh.name + ' (' + sh.lapPics.length + ')').join(', ') + (made.length > 6 ? ' and ' + (made.length - 6) + ' more' : '') + '.', 9000);
+}
+$('lapShowBtn').addEventListener('click', () => { if ($('lapSBox').hidden) lapBrowse('show', null); else $('lapSBox').hidden = true; });
+$('lapSClose').addEventListener('click', () => { $('lapSBox').hidden = true; });
+$('lapSMake').addEventListener('click', () => { if (lapAt.folder) makeLapShows(lapAt.folder, lapAt.p); });
+for (const sh of shows) if (sh.laptop) applyLapPics(sh);   // from the saved list; refreshed from the laptop after start-up
 function laptopItem(L) {
   const { r, hints, pass } = detectFromName(L.name);
   // Same key as the same file picked with Add videos, so its settings carry over.
@@ -2932,6 +3063,7 @@ async function boot() {
   buildPhotoWall();
   renderBgGrid(); renderWallPick(); syncWallObjs(); renderWallList(); renderShows(); apply(); syncControls(); panelDirty = true;
   booted = true;
+  if (laptop) for (const sh of shows) if (sh.laptop) syncLapShow(sh, true);   // pick up pictures added to (or removed from) the laptop folder
 }
 let booted = false;
 renderBgGrid(); renderWallPick(); syncWallObjs(); renderWallList(); renderShows(); renderVideoList(); resize();
@@ -2944,7 +3076,7 @@ window.__greenroom = {
   get walls() { return walls; }, get maskWatch() { return maskWatch; }, get shows() { return shows; }, wallObjs, slideCache, newShow, addToShow, deleteShow, addImages, skipSlide, toggleClipSound, get clipStubs() { return clipStubs; }, bgs,
   setClipLevel, clipLevel, setMainVolume, volTarget, nudgeVolume, vrNotice, hud, hcanvas, get current() { return current; },
   addLink, retryLink, startShare, endShare, removeBg, get links() { return links; }, get bgId() { return S.bgId; },
-  lapOpen, addLaptopVideo, get laptop() { return laptop; },
+  lapOpen, addLaptopVideo, makeLapShows, syncLapShow, get laptop() { return laptop; }, get shows() { return shows; },
   importFolders, groupByFolder, walkEntry, deleteShow, updateShow, showPics, bgFromBlob, get booted() { return booted; },
   drawPanel: () => { drawPanel(new Set()); return pcanvas.toDataURL('image/png'); },
 };
