@@ -267,7 +267,7 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
               <div class="row"><label for="maskCut">Tighten edges</label><input id="maskCut" type="range" min="0" max="0.6" step="0.01"><output id="maskCutV"></output></div>
               <p class="fine">Raise this if a thin outline of the original room shows around people.</p>
             </div>
-            <p class="fine" id="offNote">Pick a mode to put your backdrop and pictures behind the people in the video.</p>
+            <p class="fine" id="offNote">Pick a mode to put your backdrop and pictures behind the people in the video. With Off, your hung pictures and slideshows float in front of the video instead.</p>
           </div>
         </fieldset>
 
@@ -299,6 +299,7 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
             <button id="wallAdd" class="btn small primary" type="button">Hang picture</button>
           </div>
           <p class="fine">Hung pictures float around you behind the people in the video, like posters on the walls of a room, and your backdrop fills the rest. A new picture goes where you're looking. In VR, point at a picture and hold the trigger to move it.</p>
+          <p class="fine">With a normal video (Replace set to Off), hung pictures and slideshows float in front of the video instead, so you can hang them over any video.</p>
           <ul class="walllist" id="wallList"></ul>
         </fieldset>
 
@@ -1324,6 +1325,13 @@ function tickSlides(dt) {
 function skipSlide(wallId) { const o = wallObjs.get(wallId); if (o && o.slide && !o.slide.fading) o.slide.skip = true; }
 const isShowWall = (wallId) => { const w = walls.find(x => x.id === wallId); return !!(w && w.show); };
 const wallObjs = new Map();
+// Behind the people when the video lets the backdrop through; in front of the video when it doesn't (Replace: Off).
+let wallsInFront = false;
+// (In front they also join three.js's transparent pass, which is drawn after the video sphere.)
+function setWallOrder(o) {
+  o.frame.renderOrder = wallsInFront ? -5 : -15; o.pic.renderOrder = wallsInFront ? -4 : -14;
+  for (const m of [o.picMat, o.frameMat]) if (m.transparent !== wallsInFront) { m.transparent = wallsInFront; m.needsUpdate = true; }
+}
 const WALL_FIELDS = [
   { k: 'yaw', label: 'Direction', min: -180, max: 180, step: 1, fmt: v => Math.round(v) + '°' },
   { k: 'pitch', label: 'Height', min: -80, max: 80, step: 1, fmt: v => Math.round(v) + '°' },
@@ -1359,12 +1367,13 @@ function syncWallObjs() {
       const picMat = w.show ? makeSlideMat() : new THREE.ShaderMaterial({ uniforms: { uTex: { value: bgById(w.pic).tex }, uDim: wallDim }, vertexShader: FLAT_VS, fragmentShader: WALL_FS });
       const frameMat = new THREE.ShaderMaterial({ uniforms: { uColor: { value: new THREE.Vector3(...FRAME_RGB) } }, vertexShader: FLAT_VS, fragmentShader: SOLID_FS });
       const pic = new THREE.Mesh(planeGeo, picMat), frame = new THREE.Mesh(planeGeo, frameMat);
-      frame.position.z = -0.01; frame.renderOrder = -15; pic.renderOrder = -14;
+      frame.position.z = -0.01;
       pic.userData.wallId = w.id;
       const group = new THREE.Group(); group.add(frame, pic); wallGroup.add(group);
       o = { group, pic, frame, picMat, frameMat, key: wallKey(w), hi: false, slide: w.show ? { a: null, b: null, t: 0, fading: false, skip: false } : null };
       wallObjs.set(w.id, o);
     }
+    setWallOrder(o);
     placeWallObj(w, o);
   }
 }
@@ -1907,6 +1916,8 @@ function apply() {
   if (mode === 'cyl') { const span = PW_SPAN * Math.PI / 180; b.uBgFov.value = span; b.uBgCylH.value = span / (2 * bg.aspect); }
   else b.uBgFov.value = S.bgSize * Math.PI / 180;
   wallDim.value = S.bgDim;
+  const front = S.matte === 'off';
+  if (front !== wallsInFront) { wallsInFront = front; for (const o of wallObjs.values()) setWallOrder(o); }
   updateSpec();
 }
 
