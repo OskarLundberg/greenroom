@@ -83,9 +83,9 @@ input[type=range]{accent-color:var(--key);width:100%;min-width:0}
 @media (max-width:720px){.desk{grid-template-columns:minmax(0,1fr)}.desk .wide{grid-template-columns:minmax(0,1fr)}}
 fieldset{border:1px solid var(--line);border-radius:12px;padding:12px 16px 16px;margin:0;background:var(--panel);min-width:0}
 legend{font:700 11.5px/1 var(--body);text-transform:uppercase;letter-spacing:.12em;color:var(--muted);padding:0 6px}
-.row{display:grid;grid-template-columns:100px minmax(0,1fr) 46px;align-items:center;gap:10px;margin-top:10px}
+.row{display:grid;grid-template-columns:100px minmax(0,1fr) 52px;align-items:center;gap:10px;margin-top:10px}
 .row label{font-size:13.5px;color:#c9c5bd}
-.row output{font:500 12.5px/1 var(--mono);color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.row output{font:500 12.5px/1 var(--mono);color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .row.two{grid-template-columns:100px minmax(0,1fr)}
 select{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%;min-width:0}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
@@ -95,6 +95,8 @@ select{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
 .toggle:checked{background:var(--key)}
 .toggle:checked::after{transform:translateX(18px)}
 .keyrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+#pickKey.on{border-color:var(--key);color:var(--fg)}
+.screen.picking canvas{cursor:crosshair}
 .swatch{position:relative;width:36px;height:32px;border-radius:8px;border:1px solid var(--line);overflow:hidden;flex:none}
 .swatch input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);border:0;padding:0;cursor:pointer;background:none}
 .hidden-when-off{transition:opacity .15s}
@@ -254,6 +256,7 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
                 <label class="swatch" title="Screen color"><input id="keyColor" type="color" value="#00b140" aria-label="Screen color"></label>
                 <button id="keyGreen" class="btn small ghost" type="button">Green</button>
                 <button id="keyBlue" class="btn small ghost" type="button">Blue</button>
+                <button id="pickKey" class="btn small ghost" type="button">Pick from video</button>
               </span>
             </div>
           </div>
@@ -290,6 +293,29 @@ h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01
           <div class="row" id="flatRow"><label for="flatFov">Screen size</label><input id="flatFov" type="range" min="40" max="130" step="1"><output id="flatFovV"></output></div>
           <div class="switch" style="margin-top:12px"><span>Swap eyes</span><input id="swap" class="toggle" type="checkbox" aria-label="Swap eyes"></div>
           <p class="fine">Picked from the file name (_180, _LR, _TB, FISHEYE190, MKX200…) and the video's shape. Settings are remembered per file.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Picture</legend>
+          <div class="row"><label for="picBri">Brightness</label><input id="picBri" type="range" min="0.5" max="1.6" step="0.01"><output id="picBriV"></output></div>
+          <div class="row"><label for="picCon">Contrast</label><input id="picCon" type="range" min="0.5" max="1.6" step="0.01"><output id="picConV"></output></div>
+          <div class="row"><label for="picSat">Saturation</label><input id="picSat" type="range" min="0" max="2" step="0.01"><output id="picSatV"></output></div>
+          <div class="row"><label for="picSharp">Sharpen</label><input id="picSharp" type="range" min="0" max="1" step="0.01"><output id="picSharpV"></output></div>
+          <div class="row"><label for="picTemp">Temperature</label><input id="picTemp" type="range" min="-1" max="1" step="0.01"><output id="picTempV"></output></div>
+          <div class="row"><label for="picTint">Tint</label><input id="picTint" type="range" min="-1" max="1" step="0.01"><output id="picTintV"></output></div>
+          <div class="keyrow"><button id="picReset" class="btn small ghost" type="button">Reset picture</button></div>
+          <p class="fine">For every video. Temperature: left is cooler (bluer), right is warmer. Tint: left is greener, right is more magenta. Double-click a slider to reset it.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>View</legend>
+          <div class="row"><label for="tilt">Tilt</label><input id="tilt" type="range" min="-60" max="60" step="1"><output id="tiltV"></output></div>
+          <div class="row"><label for="lift">Height</label><input id="lift" type="range" min="-0.6" max="0.6" step="0.01"><output id="liftV"></output></div>
+          <div class="row"><label for="zoom">Zoom</label><input id="zoom" type="range" min="0.6" max="2.5" step="0.01"><output id="zoomV"></output></div>
+          <div class="row two"><label for="speed">Speed</label>
+            <select id="speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">Normal</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+          <div class="keyrow"><button id="viewReset" class="btn small ghost" type="button">Reset view</button></div>
+          <p class="fine">Tilt moves the video up or down, handy when you lie back. Height raises or lowers where you sit in the scene, Zoom brings you closer. Remembered per file; speed stays until you change it.</p>
         </fieldset>
 
         <fieldset class="wide block" id="wallsBox">
@@ -447,9 +473,15 @@ const MATTE_HINT = {
   packed: 'Uses the cut-out shape stored in passthrough videos (red shapes in the corners of the frame). Needs a fisheye side-by-side video.',
 };
 const MAX_WALLS = 12;
-const VIDEO_KEYS = ['proj', 'stereo', 'swap', 'flatFov', 'matte', 'keyColor', 'tol', 'soft', 'spill', 'maskCut'];
+const VIDEO_KEYS = ['proj', 'stereo', 'swap', 'flatFov', 'matte', 'keyColor', 'tol', 'soft', 'spill', 'maskCut', 'tilt', 'lift', 'zoom'];
 const BG_KEYS = ['bgId', 'bgMode', 'bgYaw', 'bgHeight', 'bgDim', 'bgSize', 'keepRoom', 'volume'];
-const DEFAULT_VIDEO = { proj: '180', stereo: 'sbs', swap: false, flatFov: 80, matte: 'off', keyColor: KEY_PRESETS.green.slice(), tol: 0.15, soft: 0.08, spill: 0.12, maskCut: 0.06 };
+const DEFAULT_VIDEO = { proj: '180', stereo: 'sbs', swap: false, flatFov: 80, matte: 'off', keyColor: KEY_PRESETS.green.slice(), tol: 0.15, soft: 0.08, spill: 0.12, maskCut: 0.06, tilt: 0, lift: 0, zoom: 1 };
+// Picture adjustments are one setting for every video, like a TV's picture settings.
+const PIC_KEYS = ['picBri', 'picCon', 'picSat', 'picSharp', 'picTemp', 'picTint'];
+const DEFAULT_PIC = { picBri: 1, picCon: 1, picSat: 1, picSharp: 0, picTemp: 0, picTint: 0 };
+const VIEW_DEFAULT = { tilt: 0, lift: 0, zoom: 1 };
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const VIEW_R = 2;   // how far away the scene is taken to be when Height and Zoom move your viewpoint (m)
 // Settings saved before the mode switch existed used a keyOn flag.
 function migrateVideo(o) { if (!o) return o; o = { ...o }; if (o.matte === undefined && o.keyOn !== undefined) o.matte = o.keyOn ? 'color' : 'off'; delete o.keyOn; return o; }
 const DEFAULT_BG = { bgId: 'dusk', bgMode: 'auto', bgYaw: 0, bgHeight: 0, bgDim: 0.9, bgSize: 100, keepRoom: false, volume: 1 };
@@ -457,7 +489,7 @@ const ROOM_HINT = {
   replace: 'The room in the video disappears. Your backdrop and hung pictures show behind the people.',
   keep: "The video's own room stays. Hung pictures sit on top of it, so they look like they hang on its walls, and people still pass in front of them.",
 };
-const S = { ...DEFAULT_VIDEO, ...DEFAULT_BG, ...store.get('bg', {}) };
+const S = { ...DEFAULT_VIDEO, ...DEFAULT_BG, ...store.get('bg', {}), ...DEFAULT_PIC, ...store.get('pic', {}), speed: 1 };
 
 /* ---------- renderer & scene ---------- */
 const canvas = $('view');
@@ -538,7 +570,28 @@ uniform vec4 uEye; uniform int uProj; uniform float uFov; uniform float uAspect;
 uniform int uMatte; uniform vec2 uKeyCC; uniform float uTol; uniform float uSoft; uniform float uSpill;
 uniform float uMaskLo; uniform float uMaskHi;
 uniform bool uOpaque;
+uniform mat3 uViewRot; uniform vec3 uViewPos; uniform float uViewR;
+uniform bool uPicOn; uniform vec3 uPicGain; uniform float uPicCon; uniform float uPicSat; uniform float uSharp; uniform vec2 uTexel;
 varying vec3 vDir;
+
+// View: your viewpoint moved (Height, Zoom) inside a scene uViewR away, then the video tilted.
+vec3 viewDir(vec3 d){
+  float b = dot(uViewPos, d), c = dot(uViewPos, uViewPos) - uViewR * uViewR;
+  float t = -b + sqrt(max(b * b - c, 0.0));
+  return uViewRot * normalize(uViewPos + d * t);
+}
+// Picture: sharpen (detail from the untouched video), brightness with warmth and tint, contrast, saturation.
+vec3 picture(vec3 v, vec3 raw, vec2 tuv){
+  if(uSharp > 0.0){
+    vec3 n = texture2D(uMap, tuv + vec2(uTexel.x, 0.0)).rgb + texture2D(uMap, tuv - vec2(uTexel.x, 0.0)).rgb
+           + texture2D(uMap, tuv + vec2(0.0, uTexel.y)).rgb + texture2D(uMap, tuv - vec2(0.0, uTexel.y)).rgb;
+    v += uSharp * (raw - n * 0.25);
+  }
+  v *= uPicGain;
+  v = (v - 0.5) * uPicCon + 0.5;
+  v = mix(vec3(dot(v, vec3(0.2126, 0.7152, 0.0722))), v, uPicSat);
+  return clamp(v, 0.0, 1.0);
+}
 
 vec2 cbcr(vec3 c){
   return vec2(dot(c, vec3(-0.100644, -0.338572, 0.439216)) + 0.501961,
@@ -584,9 +637,10 @@ float packedAlpha(vec2 uv){
 void main(){
   if(!uHasMap) discard;
   vec2 uv;
-  if(!projUV(normalize(vDir), uv)) discard;
-  vec3 v = texture2D(uMap, uEye.xy + uv * uEye.zw).rgb;
-  if(uOpaque){ gl_FragColor = vec4(v, 1.0); return; }   // keep-the-room base layer
+  if(!projUV(viewDir(normalize(vDir)), uv)) discard;
+  vec2 tuv = uEye.xy + uv * uEye.zw;
+  vec3 raw = texture2D(uMap, tuv).rgb, v = raw;
+  if(uOpaque){ gl_FragColor = vec4(uPicOn ? picture(v, raw, tuv) : v, 1.0); return; }   // keep-the-room base layer
   float a = 1.0;
   if(uMatte == 1){
     float base = distance(cbcr(v), uKeyCC) - uTol;
@@ -597,6 +651,7 @@ void main(){
   } else if(uMatte == 2){
     a = packedAlpha(uv);
   }
+  if(uPicOn) v = picture(v, raw, tuv);   // after keying, so the screen color is found on the untouched video
   gl_FragColor = vec4(v, a);
 }`;
 
@@ -610,6 +665,8 @@ const vidU = {
   uProj: { value: 0 }, uFov: { value: Math.PI }, uAspect: { value: 1 },
   uMatte: { value: 0 }, uKeyCC: { value: new THREE.Vector2() }, uTol: { value: 0.15 }, uSoft: { value: 0.08 }, uSpill: { value: 0.12 },
   uMaskLo: { value: 0.1 }, uMaskHi: { value: 0.96 },
+  uViewRot: { value: new THREE.Matrix3() }, uViewPos: { value: new THREE.Vector3() }, uViewR: { value: VIEW_R },
+  uPicOn: { value: false }, uPicGain: { value: new THREE.Vector3(1, 1, 1) }, uPicCon: { value: 1 }, uPicSat: { value: 1 }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) },
 };
 const content = new THREE.Group();
 scene.add(content);
@@ -1899,6 +1956,7 @@ function setS(patch) {
   Object.assign(S, patch);
   if (VIDEO_KEYS.some(k => k in patch)) saveVideoSettings();
   if (BG_KEYS.some(k => k in patch)) saveBgSettings();
+  if (PIC_KEYS.some(k => k in patch)) saveLater('pic', savePicSettings);
   if ('volume' in patch) applyVolume();
   apply(); syncControls(); panelDirty = true;
   if ('proj' in patch || 'stereo' in patch || 'matte' in patch) renderVideoList();
@@ -1930,6 +1988,9 @@ function apply() {
   u.uTol.value = S.tol; u.uSoft.value = Math.max(0.005, S.soft); u.uSpill.value = Math.max(0.005, S.spill);
   const lo = 0.04 + S.maskCut;
   u.uMaskLo.value = lo; u.uMaskHi.value = Math.max(lo + 0.05, 0.96);
+  applyView(); applyPicture();
+  u.uTexel.value.set(1 / w, 1 / h);
+  applySpeed();
   const bg = bgById(S.bgId) || bgById('none'), b = bgU;
   b.uHasBg.value = !!bg.tex; b.uBg.value = bg.tex;
   const mode = resolvedBgMode(bg);
@@ -1945,6 +2006,85 @@ function apply() {
   const front = S.matte === 'off';
   if (front !== wallsInFront) { wallsInFront = front; for (const o of wallObjs.values()) setWallOrder(o); }
   updateSpec();
+}
+
+/* ---------- view (tilt, height, zoom) and picture adjustments ---------- */
+const tiltMat4 = new THREE.Matrix4();
+function applyView() {
+  const u = vidU;
+  // Zoom ×m: you move toward the scene so things straight ahead look m times bigger.
+  const fwd = VIEW_R * (1 - 1 / clamp(S.zoom, 0.5, 3));
+  u.uViewPos.value.set(0, S.lift, -fwd);
+  u.uViewRot.value.setFromMatrix4(tiltMat4.makeRotationX(-S.tilt * Math.PI / 180));
+}
+function applyPicture() {
+  const u = vidU;
+  u.uPicOn.value = PIC_KEYS.some(k => Math.abs(S[k] - DEFAULT_PIC[k]) > 1e-3);
+  u.uPicGain.value.set(S.picBri * (1 + 0.14 * S.picTemp) * (1 + 0.04 * S.picTint), S.picBri * (1 - 0.1 * S.picTint), S.picBri * (1 - 0.14 * S.picTemp) * (1 + 0.04 * S.picTint));
+  u.uPicCon.value = S.picCon; u.uPicSat.value = S.picSat; u.uSharp.value = S.picSharp * 1.5;
+}
+function applySpeed() {
+  const el = current && current.source && current.source.el;
+  if (el && Math.abs(el.playbackRate - S.speed) > 1e-3) { el.playbackRate = S.speed; el.preservesPitch = true; }
+}
+function savePicSettings() { const o = {}; for (const k of PIC_KEYS) o[k] = S[k]; store.set('pic', o); }
+const viewIsDefault = () => Object.keys(VIEW_DEFAULT).every(k => Math.abs(S[k] - VIEW_DEFAULT[k]) < 1e-3);
+const picIsDefault = () => PIC_KEYS.every(k => Math.abs(S[k] - DEFAULT_PIC[k]) < 1e-3);
+
+/* ---------- color picker: the screen color from the spot you point at ---------- */
+// The same steps as the video shader, in JavaScript: a direction around you -> a spot in the left eye's picture.
+function videoSpotAt(dir) {
+  const u = vidU, p = u.uViewPos.value, R = u.uViewR.value;
+  const b = p.dot(dir), c = p.lengthSq() - R * R, t = -b + Math.sqrt(Math.max(b * b - c, 0));
+  const d = p.clone().addScaledVector(dir, t).normalize().applyMatrix3(u.uViewRot.value);
+  let uv;
+  const P = u.uProj.value;
+  if (P === 0 || P === 1) {
+    const lon = Math.atan2(d.x, -d.z), lat = Math.asin(clamp(d.y, -1, 1));
+    if (P === 0 && Math.abs(lon) > Math.PI / 2) return null;
+    uv = [0.5 + lon / (P === 0 ? Math.PI : 2 * Math.PI), 0.5 + lat / Math.PI];
+  } else if (P === 2) {
+    const theta = Math.acos(clamp(-d.z, -1, 1)), r = theta / u.uFov.value, len = Math.hypot(d.x, d.y);
+    if (r > 0.5) return null;
+    uv = len > 1e-6 ? [0.5 + d.x / len * r, 0.5 + d.y / len * r] : [0.5, 0.5];
+  } else {
+    if (d.z > -0.01) return null;
+    const hw = Math.tan(u.uFov.value / 2);
+    uv = [0.5 + (d.x / -d.z) / (2 * hw), 0.5 + (d.y / -d.z) * u.uAspect.value / (2 * hw)];
+    if (uv[0] < 0 || uv[0] > 1 || uv[1] < 0 || uv[1] > 1) return null;
+  }
+  const e = matL.uniforms.uEye.value;
+  return [e.x + uv[0] * e.z, e.y + uv[1] * e.w];
+}
+let pickCanvas = null;
+function pickColorAt(dir) {
+  const src = current && current.source;
+  if (!src || !src.ready) { toast('Load a video first.'); return false; }
+  const spot = videoSpotAt(dir.clone().normalize());
+  if (!spot) { toast('That spot is outside the video. Point at the screen behind the people.'); return false; }
+  const W = Math.min(2048, src.width), H = Math.max(1, Math.round(W * src.height / src.width));
+  if (!pickCanvas) pickCanvas = document.createElement('canvas');
+  pickCanvas.width = W; pickCanvas.height = H;
+  const g = pickCanvas.getContext('2d', { willReadFrequently: true });
+  const x = clamp(Math.round(spot[0] * W), 3, W - 4), y = clamp(Math.round((1 - spot[1]) * H), 3, H - 4);
+  let d;
+  try { g.drawImage(src.frameSource, 0, 0, W, H); d = g.getImageData(x - 3, y - 3, 7, 7).data; }
+  catch (e) { toast('Couldn’t read this frame. Pick the color with the swatch instead.'); return false; }
+  const key = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { key[0] += d[i]; key[1] += d[i + 1]; key[2] += d[i + 2]; }
+  for (let i = 0; i < 3; i++) key[i] /= (d.length / 4) * 255;
+  stopMaskWatch();
+  setS({ keyColor: key, matte: 'color' });
+  toast('Screen color set to ' + toHex(key) + '. Fine-tune with Tolerance if edges look off.');
+  return true;
+}
+let picking = false;
+function setPicking(on) {
+  picking = on;
+  $('pickKey').classList.toggle('on', on); $('pickKey').textContent = on ? 'Click the screen color in the preview…' : 'Pick from video';
+  $('screen').classList.toggle('picking', on);
+  if (on) $('screen').scrollIntoView({ behavior: 'smooth', block: 'nearest' });   // the preview is where you click
+  panelDirty = true;
 }
 
 /* ---------- auto key ---------- */
@@ -2076,6 +2216,15 @@ function syncControls() {
   for (const k of ['tol', 'soft', 'spill']) { $(k).value = S[k]; $(k + 'V').textContent = S[k].toFixed(2); }
   $('maskCut').value = S.maskCut; $('maskCutV').textContent = Math.round(S.maskCut * 100) + '%';
   $('bgMode').value = S.bgMode;
+  const pct = (v) => Math.round(v * 100) + '%', sgn = (v) => (v > 0 ? '+' : '') + Math.round(v * 100);
+  const PIC_FMT = { picBri: pct, picCon: pct, picSat: pct, picSharp: pct, picTemp: sgn, picTint: sgn };
+  for (const k of PIC_KEYS) { $(k).value = S[k]; $(k + 'V').textContent = PIC_FMT[k](S[k]); }
+  $('tilt').value = S.tilt; $('tiltV').textContent = Math.round(S.tilt) + '°';
+  $('lift').value = S.lift; $('liftV').textContent = (S.lift > 0 ? '+' : '') + Math.round(S.lift * 100) + ' cm';
+  $('zoom').value = S.zoom; $('zoomV').textContent = '×' + S.zoom.toFixed(2);
+  $('speed').value = String(S.speed);
+  $('picReset').disabled = picIsDefault(); $('viewReset').disabled = viewIsDefault();
+  if (picking && S.matte !== 'color') setPicking(false);
   $('bgYaw').value = S.bgYaw; $('bgYawV').textContent = Math.round(S.bgYaw) + '°';
   $('bgHeight').value = S.bgHeight; $('bgHeightV').textContent = Math.round(S.bgHeight) + '°';
   $('bgDim').value = S.bgDim; $('bgDimV').textContent = Math.round(S.bgDim * 100) + '%';
@@ -2286,6 +2435,15 @@ $('autoKey').addEventListener('click', autoDetect);
 $('keyGreen').addEventListener('click', () => setS({ keyColor: KEY_PRESETS.green.slice(), matte: 'color' }));
 $('keyBlue').addEventListener('click', () => setS({ keyColor: KEY_PRESETS.blue.slice(), matte: 'color' }));
 for (const k of ['tol', 'soft', 'spill', 'maskCut', 'bgYaw', 'bgHeight', 'bgDim', 'bgSize']) $(k).addEventListener('input', (e) => setS({ [k]: +e.target.value }));
+const RESETTABLE = { ...DEFAULT_PIC, ...VIEW_DEFAULT };
+for (const k of [...PIC_KEYS, 'tilt', 'lift', 'zoom']) {
+  $(k).addEventListener('input', (e) => setS({ [k]: +e.target.value }));
+  $(k).addEventListener('dblclick', () => setS({ [k]: RESETTABLE[k] }));
+}
+$('picReset').addEventListener('click', () => setS({ ...DEFAULT_PIC }));
+$('viewReset').addEventListener('click', () => setS({ ...VIEW_DEFAULT }));
+$('speed').addEventListener('change', (e) => setS({ speed: +e.target.value }));
+$('pickKey').addEventListener('click', () => setPicking(!picking));
 $('wallAdd').addEventListener('click', () => {
   const ref = $('wallPick').value; if (!ref) return;
   const w = addWall(ref, view.yaw * 180 / Math.PI, view.pitch * 180 / Math.PI);
@@ -2341,6 +2499,16 @@ window.addEventListener('keydown', (e) => {
 const view = { yaw: 0, pitch: 0 };
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }; canvas.setPointerCapture(e.pointerId); });
+// Picking the screen color: a click (not a drag) on the preview.
+canvas.addEventListener('click', (e) => {
+  if (!picking || !lastDown || Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) > 6) return;
+  const r = canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const dir = raycaster.ray.direction.clone().applyQuaternion(content.getWorldQuaternion(new THREE.Quaternion()).invert());
+  if (pickColorAt(dir)) setPicking(false);
+});
+let lastDown = null;
+canvas.addEventListener('pointerdown', (e) => { lastDown = { x: e.clientX, y: e.clientY }; });
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return; const k = camera.fov / canvas.clientHeight * Math.PI / 180;
   view.yaw = drag.yaw + (e.clientX - drag.x) * k; view.pitch = clamp(drag.pitch + (e.clientY - drag.y) * k, -1.45, 1.45);
@@ -2375,7 +2543,17 @@ const MENU_SLIDERS = {
   bgDim: ['Backdrop & picture brightness', 0.15, 1.3, v => Math.round(v * 100) + '%'],
   bgYaw: ['Rotate backdrop', -180, 180, v => Math.round(v) + '°'],
   bgHeight: ['Backdrop height', -40, 40, v => Math.round(v) + '°'],
+  picBri: ['Brightness', 0.5, 1.6, v => Math.round(v * 100) + '%'],
+  picCon: ['Contrast', 0.5, 1.6, v => Math.round(v * 100) + '%'],
+  picSat: ['Saturation', 0, 2, v => Math.round(v * 100) + '%'],
+  picSharp: ['Sharpen', 0, 1, v => Math.round(v * 100) + '%'],
+  picTemp: ['Temperature (cool – warm)', -1, 1, v => (v > 0 ? '+' : '') + Math.round(v * 100)],
+  picTint: ['Tint (green – magenta)', -1, 1, v => (v > 0 ? '+' : '') + Math.round(v * 100)],
+  tilt: ['Tilt', -60, 60, v => Math.round(v) + '°'],
+  lift: ['Height', -0.6, 0.6, v => (v > 0 ? '+' : '') + Math.round(v * 100) + ' cm'],
+  zoom: ['Zoom', 0.6, 2.5, v => '×' + v.toFixed(2)],
 };
+let vrPage = 'main', vrPicking = false;
 
 function drawSpeaker(g, x, cy, level, color) {
   g.save(); g.fillStyle = g.strokeStyle = color || C.fg; g.lineWidth = 3; g.lineCap = 'round';
@@ -2413,6 +2591,18 @@ function vrNotice(name, level) {
   if (level > 0) { rr(g, bx, by - 7, Math.max(14, bw * level), 14, 7); g.fillStyle = C.key; g.fill(); }
   htex.needsUpdate = true;
 }
+// A short line of text in the same pop-up.
+function vrMessage(text, ms = 2600) {
+  hudUntil = performance.now() + ms; hudKey = 'msg|' + text;
+  if (!hud.visible) { hud.visible = true; placeHud(performance.now()); }
+  const g = hg; g.clearRect(0, 0, HW, HH);
+  rr(g, 2, 2, HW - 4, HH - 4, 26); g.fillStyle = 'rgba(16,19,24,0.94)'; g.fill();
+  g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.10)'; g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = C.fg; g.font = '600 26px ' + FONT;
+  const lines = wrapText(g, text, HW - 60).slice(0, 2);
+  lines.forEach((l, i) => g.fillText(l, HW / 2, HH / 2 + (i - (lines.length - 1) / 2) * 34));
+  htex.needsUpdate = true;
+}
 // Sits a little below the middle of your view and follows your head while it's up.
 function placeHud(now) {
   if (!hud.visible) return;
@@ -2447,7 +2637,33 @@ function panelItems() {
   const it = [], src = current && current.source;
   const B = (id, x, y, w, h, label, act, o = {}) => it.push({ type: 'btn', id, x, y, w, h, label, act, ...o });
   const Hd = (label, y) => it.push({ type: 'heading', id: 'h-' + label, x: 42, y, label });
+  const sliders = (keys, y) => keys.forEach((k, i) => {
+    const [label, min, max, fmt] = MENU_SLIDERS[k];
+    it.push({ type: 'slider', id: 's-' + k, x: i % 2 ? 616 : 40, y: y + Math.floor(i / 2) * 64, w: 544, h: 58, label, min, max, key: k, fmt });
+  });
   it.push({ type: 'slider', compact: true, id: 's-volume', x: 490, y: 28, w: 330, h: 56, tx: 540, tw: 192, min: 0, max: 1, key: 'volume', fmt: v => Math.round(v * 100) + '%' });
+  if (vrPage === 'adjust') {
+    let y = 120;
+    Hd('PICTURE  (every video)', y); y += 18;
+    sliders(PIC_KEYS, y); y += 3 * 64 + 8;
+    B('picreset', 40, y, 360, 60, 'Reset picture', () => setS({ ...DEFAULT_PIC }), { disabled: picIsDefault() });
+    y += 94;
+    Hd('VIEW  (this video)', y); y += 18;
+    sliders(['tilt', 'lift', 'zoom'], y); y += 2 * 64 + 8;
+    it.push({ type: 'label', id: 'speedlbl', x: 40, y, w: 150, h: 60, label: 'Speed' });
+    SPEEDS.forEach((v, i) => B('sp' + v, 206 + i * 159, y, 147, 60, v === 1 ? 'Normal' : v + '×', () => setS({ speed: v }), { active: Math.abs(S.speed - v) < 1e-3, fs: 25 }));
+    y += 76;
+    B('viewreset', 40, y, 360, 60, 'Reset view', () => setS({ ...VIEW_DEFAULT }), { disabled: viewIsDefault() });
+    B('recenter2', 416, y, 360, 60, 'Recenter', recenter);
+    y += 84;
+    B('back', 40, y, 1120, 70, '◀  Back to the menu', () => { vrPage = 'main'; panelDirty = true; }, { accent: true });
+    y += 96;
+    const hint = 'Point at a slider and hold the trigger to drag it. Tilt helps when you lie back; Height and Zoom move you in the scene.';
+    it.push({ type: 'text', id: 'hint2', x: 42, y, w: 1116, label: hint });
+    pg.font = '500 22px ' + FONT;
+    panelUsedH = Math.min(PH, y + wrapText(pg, hint, 1116).length * 30 + 12);
+    return it;
+  }
   it.push({ type: 'seek', id: 'seek', x: 40, y: 98, w: 1120, h: 52 });
   B('prev', 40, 166, 180, 80, '◀◀  Prev', () => stepVideo(-1));
   B('b30', 236, 166, 180, 80, '−30 s', () => seekBy(-30));
@@ -2460,11 +2676,13 @@ function panelItems() {
   B('matte', 40, y, 304, 60, S.matte === 'off' ? 'Replace: Off' : MATTE[S.matte],
     () => { stopMaskWatch(); setS({ matte: MATTE_ORDER[(MATTE_ORDER.indexOf(S.matte) + 1) % MATTE_ORDER.length] }); },
     { active: S.matte !== 'off', swatch: S.matte === 'color' ? toHex(S.keyColor) : null, fs: 25 });
-  B('auto', 360, y, 220, 60, 'Auto-detect', autoDetect, { fs: 25 });
   if (S.matte === 'color') {
-    B('green', 596, y, 120, 60, 'Green', () => { stopMaskWatch(); setS({ keyColor: KEY_PRESETS.green.slice(), matte: 'color' }); }, { fs: 25 });
-    B('blue', 732, y, 110, 60, 'Blue', () => { stopMaskWatch(); setS({ keyColor: KEY_PRESETS.blue.slice(), matte: 'color' }); }, { fs: 25 });
-  } else if (S.matte === 'packed') {
+    B('auto', 360, y, 160, 60, 'Auto', autoDetect, { fs: 25 });
+    B('pick', 536, y, 170, 60, 'Pick color', () => { vrPicking = true; setMenu(false); vrMessage('Point at the screen color in the video and pull the trigger.', 4000); }, { fs: 25, active: vrPicking });
+    B('green', 722, y, 60, 60, '', () => { stopMaskWatch(); setS({ keyColor: KEY_PRESETS.green.slice(), matte: 'color' }); }, { swatch: toHex(KEY_PRESETS.green), fs: 25 });
+    B('blue', 798, y, 44, 60, '', () => { stopMaskWatch(); setS({ keyColor: KEY_PRESETS.blue.slice(), matte: 'color' }); }, { swatch: toHex(KEY_PRESETS.blue), fs: 25 });
+  } else B('auto', 360, y, 220, 60, 'Auto-detect', autoDetect, { fs: 25 });
+  if (S.matte === 'color') { } else if (S.matte === 'packed') {
     B('room', 596, y, 246, 60, S.keepRoom ? 'Room: Keep' : 'Room: Replace', () => setS({ keepRoom: !S.keepRoom }), { active: S.keepRoom, fs: 25 });
   }
   B('bgmode', 858, y, 302, 60, 'Placement: ' + BGMODE[S.bgMode], () => setS({ bgMode: BGMODE_ORDER[(BGMODE_ORDER.indexOf(S.bgMode) + 1) % BGMODE_ORDER.length] }), { fs: 24 });
@@ -2498,8 +2716,9 @@ function panelItems() {
   B('swap', 712, y, 220, 60, 'Swap eyes', () => setS({ swap: !S.swap }), { active: S.swap });
   B('recenter', 948, y, 212, 60, 'Recenter', recenter);
   y += 76;
-  B('hide', 40, y, 552, 60, 'Hide menu', () => setMenu(false));
-  B('exit', 608, y, 552, 60, 'Exit VR', () => { const s = renderer.xr.getSession(); if (s) s.end(); });
+  B('adjust', 40, y, 400, 60, 'Picture & view  ▶', () => { vrPage = 'adjust'; panelDirty = true; }, { active: !picIsDefault() || !viewIsDefault() || S.speed !== 1 });
+  B('hide', 456, y, 340, 60, 'Hide menu', () => setMenu(false));
+  B('exit', 812, y, 348, 60, 'Exit VR', () => { const s = renderer.xr.getSession(); if (s) s.end(); });
   y += 84;
   const showHasClip = (w) => { const sh = w.show && showById(w.show); return !!(sh && sh.pics.some(id => isClip(bgById(id)))); };
   const hungClip = walls.some(w => isClip(bgById(w.pic)) || showHasClip(w));
@@ -2546,8 +2765,9 @@ function drawPanel(hovered) {
       if (it.active && !it.disabled) { g.lineWidth = 3; g.strokeStyle = C.key; g.stroke(); }
       g.fillStyle = it.disabled ? 'rgba(235,231,223,0.32)' : it.accent ? C.keyInk : C.fg; g.font = `600 ${it.fs || 27}px ${FONT}`; g.textAlign = 'center';
       let cx = it.x + it.w / 2;
-      if (it.swatch) { g.save(); g.fillStyle = it.swatch; g.beginPath(); g.arc(it.x + 30, it.y + it.h / 2, 11, 0, Math.PI * 2); g.fill(); g.restore(); cx += 18; g.fillStyle = C.fg; }
-      g.fillText(fitText(g, it.label, it.w - (it.swatch ? 64 : 28)), cx, it.y + it.h / 2 + 1);
+      if (it.swatch && !it.label) { g.save(); g.fillStyle = it.swatch; g.beginPath(); g.arc(cx, it.y + it.h / 2, 14, 0, Math.PI * 2); g.fill(); g.restore(); }
+      else if (it.swatch) { g.save(); g.fillStyle = it.swatch; g.beginPath(); g.arc(it.x + 30, it.y + it.h / 2, 11, 0, Math.PI * 2); g.fill(); g.restore(); cx += 18; g.fillStyle = C.fg; }
+      if (it.label) g.fillText(fitText(g, it.label, it.w - (it.swatch ? 64 : 28)), cx, it.y + it.h / 2 + 1);
     } else if (it.type === 'label') {
       rr(g, it.x, it.y, it.w, it.h, 16); g.fillStyle = 'rgba(255,255,255,0.04)'; g.fill();
       g.fillStyle = C.fg; g.font = '500 26px ' + FONT; g.textAlign = 'center';
@@ -2633,6 +2853,14 @@ function rayToYawPitch(dist) {
   tmpV2.copy(d).multiplyScalar(t).add(tmpV).applyAxisAngle(yAxis, -content.rotation.y);
   return { yaw: Math.atan2(-tmpV2.x, -tmpV2.z) * 180 / Math.PI, pitch: Math.asin(clamp(tmpV2.y / dist, -1, 1)) * 180 / Math.PI, t };
 }
+// Where the current ray meets the video sphere, as a direction in the video's own frame.
+function rayDirInContent(dist) {
+  const d = raycaster.ray.direction;
+  tmpV.copy(raycaster.ray.origin).sub(content.position);
+  const b = tmpV.dot(d), c = tmpV.lengthSq() - dist * dist, disc = b * b - c;
+  if (disc < 0) return null;
+  return tmpV2.copy(d).multiplyScalar(-b + Math.sqrt(disc)).add(tmpV).applyAxisAngle(yAxis, -content.rotation.y).normalize().clone();
+}
 function startWallDrag(st) {
   const w = walls.find(x => x.id === st.wallHover); if (!w) return;
   setRay(st);
@@ -2660,6 +2888,15 @@ const ctrls = [0, 1].map((i) => {
       const it = st.hover;
       if (it.type === 'btn') { if (!it.disabled) it.act(); }
       else { st.drag = it; if (st.hit) dragTo(it, st.hit.x); }
+      return;
+    }
+    if (vrPicking) {   // the color picker: the spot in the video you point at
+      setRay(st);
+      const dir = rayDirInContent(20);
+      vrPicking = false;
+      const ok = dir && pickColorAt(dir);
+      vrMessage(ok ? 'Screen color set. Fine-tune Tolerance in the menu.' : 'That spot is outside the video. Try Pick color again.');
+      setMenu(true);
       return;
     }
     if (st.wallHover) { startWallDrag(st); return; }
@@ -2761,7 +2998,7 @@ async function enterVR() {
     if (ON_HEADSET && session.updateTargetFrameRate) session.updateTargetFrameRate(72).catch(() => { });
     placeCountdown = 3; menuOpen = false;
     session.addEventListener('end', () => {
-      camera.layers.enable(1); menuOpen = false; panel.visible = false;
+      camera.layers.enable(1); menuOpen = false; panel.visible = false; vrPage = 'main'; vrPicking = false;
       content.position.set(0, 0, 0); content.rotation.set(0, 0, 0);
       for (const st of ctrls) { st.cursor.visible = false; st.drag = null; st.hover = null; st.wallHover = null; st.vol = null; if (st.wallDrag) endWallDrag(st); }
       hud.visible = false;
@@ -3072,7 +3309,7 @@ demo.play();
 boot();
 if (document.fonts) document.fonts.ready.then(() => { panelDirty = true; });
 window.__greenroom = {
-  S, videos, setS, autoKey, selectVideo, detectPacked, addWall, removeAllWalls, rayToYawPitch, raycaster, content, vidU, buildPhotoWall, photoWall,
+  S, videos, setS, autoKey, selectVideo, detectPacked, pickColorAt, videoSpotAt, panelItems, drawPanel, pcanvas, setVrPage: (p) => { vrPage = p; }, get vrPicking() { return vrPicking; }, addWall, removeAllWalls, rayToYawPitch, raycaster, content, vidU, buildPhotoWall, photoWall,
   get walls() { return walls; }, get maskWatch() { return maskWatch; }, get shows() { return shows; }, wallObjs, slideCache, newShow, addToShow, deleteShow, addImages, skipSlide, toggleClipSound, get clipStubs() { return clipStubs; }, bgs,
   setClipLevel, clipLevel, setMainVolume, volTarget, nudgeVolume, vrNotice, hud, hcanvas, get current() { return current; },
   addLink, retryLink, startShare, endShare, removeBg, get links() { return links; }, get bgId() { return S.bgId; },
