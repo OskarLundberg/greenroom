@@ -473,9 +473,9 @@ const MATTE_HINT = {
   packed: 'Uses the cut-out shape stored in passthrough videos (red shapes in the corners of the frame). Needs a fisheye side-by-side video.',
 };
 const MAX_WALLS = 12;
-const VIDEO_KEYS = ['proj', 'stereo', 'swap', 'flatFov', 'matte', 'keyColor', 'tol', 'soft', 'spill', 'maskCut', 'tilt', 'lift', 'zoom'];
+const VIDEO_KEYS = ['proj', 'stereo', 'swap', 'flatFov', 'matte', 'keyColor', 'tol', 'soft', 'spill', 'maskCut', 'tilt', 'lift', 'zoom', 'shapeChecked'];
 const BG_KEYS = ['bgId', 'bgMode', 'bgYaw', 'bgHeight', 'bgDim', 'bgSize', 'keepRoom', 'volume'];
-const DEFAULT_VIDEO = { proj: '180', stereo: 'sbs', swap: false, flatFov: 80, matte: 'off', keyColor: KEY_PRESETS.green.slice(), tol: 0.15, soft: 0.08, spill: 0.12, maskCut: 0.06, tilt: 0, lift: 0, zoom: 1 };
+const DEFAULT_VIDEO = { proj: '180', stereo: 'sbs', swap: false, flatFov: 80, matte: 'off', keyColor: KEY_PRESETS.green.slice(), tol: 0.15, soft: 0.08, spill: 0.12, maskCut: 0.06, tilt: 0, lift: 0, zoom: 1, shapeChecked: false };
 // Picture adjustments are one setting for every video, like a TV's picture settings.
 const PIC_KEYS = ['picBri', 'picCon', 'picSat', 'picSharp', 'picTemp', 'picTint'];
 const DEFAULT_PIC = { picBri: 1, picCon: 1, picSat: 1, picSharp: 0, picTemp: 0, picTint: 0 };
@@ -1919,6 +1919,9 @@ async function selectVideo(i, autoplay) {
     return;
   }
   if (current !== item) return;
+  // No format in the file name and not checked yet (or set up before this check existed): look at the picture.
+  fishWatch = null;
+  if (!item.demo && !(item.hints && item.hints.proj) && !S.shapeChecked && !S.proj.startsWith('fish') && S.proj !== 'flat') startFishWatch(item);
   if (!saved) {
     Object.assign(S, guessFromShape(item.source.width, item.source.height, item.hints || {}, S.proj));
     // Passthrough videos are nearly always side-by-side fisheye; confirmed (or undone) by the mask check.
@@ -1952,6 +1955,8 @@ function setMainVolume(v) {
   saveLater('bg', saveBgSettings);
 }
 
+// A format you pick yourself wins: the fisheye check leaves this file alone from then on.
+function setFormat(patch) { fishWatch = null; setS({ ...patch, shapeChecked: true }); }
 function setS(patch) {
   Object.assign(S, patch);
   if (VIDEO_KEYS.some(k => k in patch)) saveVideoSettings();
@@ -2159,6 +2164,66 @@ function detectPacked() {
   if (other > total * 0.25) return 'no';
   return 'unsure';
 }
+/* ---------- fisheye check ---------- */
+// A fisheye video is a round picture per eye with black corners; a 180° video fills its square to the corners.
+// File names often don't say which (downloads get random names), and showing one as the other looks right
+// straight ahead but bends more and more as you look up or down. So the picture itself is checked:
+// walking in from each corner of each eye, where does the black end? Always at the edge of an inscribed
+// circle = fisheye. Picture right in the corners = 180°. Dark scenes are 'unsure' and checked again later.
+let fishCanvas = null;
+function detectFisheye() {
+  const src = current && current.source;
+  if (!src || !src.ready) return 'unsure';
+  const ar = src.width / src.height;
+  if (ar < 1.9 || ar > 2.1) return 'no';            // side-by-side frames only
+  const N = 256, W = N * 2, H = N;
+  if (!fishCanvas) { fishCanvas = document.createElement('canvas'); fishCanvas.width = W; fishCanvas.height = H; }
+  const g = fishCanvas.getContext('2d', { willReadFrequently: true });
+  let d;
+  try { g.drawImage(src.frameSource, 0, 0, W, H); d = g.getImageData(0, 0, W, H).data; } catch (e) { return 'unsure'; }
+  const lit = (x, y) => { const i = (y * W + x) * 4; return Math.max(d[i], d[i + 1], d[i + 2]) > 26; };
+  const edges = [], half = N / 2;
+  let corner = 0;
+  for (const ox of [0, N]) for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    for (let k = 0; k < half; k++) {
+      const x = ox + (sx ? N - 1 - k : k), y = sy ? N - 1 - k : k;
+      const x2 = ox + (sx ? N - 2 - k : k + 1), y2 = sy ? N - 2 - k : k + 1;
+      if (lit(x, y) && k + 1 < half && lit(x2, y2)) {
+        const r = (half - k) * Math.SQRT2 / N;      // distance from the eye's middle, in square widths
+        if (r > 0.6) corner++; else edges.push(r);
+        break;
+      }
+    }
+  }
+  if (corner >= 3) return 'no';                       // picture in the corners: not fisheye
+  if (edges.length >= 6 && edges.every(r => r > 0.4 && r < 0.54)) return 'yes';
+  return 'unsure';
+}
+let fishWatch = null;
+function startFishWatch(item) { fishWatch = { item, checks: 0, lastT: -1, lastAt: 0 }; }
+function markShapeChecked() { if (!S.shapeChecked) { S.shapeChecked = true; saveVideoSettings(); } }
+function tickFishWatch(now) {
+  const w = fishWatch, src = current && current.source;
+  if (!w || w.item !== current || !src || !src.ready || now - w.lastAt < 900) return;
+  if (maskWatch || S.matte === 'packed') return;      // passthrough videos are handled by the mask check
+  w.lastAt = now;
+  if (src.time === w.lastT) return;                    // only count new frames
+  w.lastT = src.time; w.checks++;
+  const r = detectFisheye();
+  if (r === 'yes') {
+    fishWatch = null;
+    S.shapeChecked = true;
+    if (!S.proj.startsWith('fish')) {
+      setS({ proj: 'fish190', stereo: 'sbs' });
+      const msg = 'This is a fisheye video, so it’s now shown as Fisheye 190°. If people look slightly too big or small, try Fisheye 200° under Video format.';
+      toast(msg, 8000); if (renderer.xr.isPresenting) vrMessage('Fisheye video found: switched to Fisheye 190°.', 4000);
+    } else saveVideoSettings();
+    return;
+  }
+  if (r === 'no') { fishWatch = null; markShapeChecked(); return; }
+  if (w.checks >= 60) fishWatch = null;                // only dark frames so far: try again next time
+}
+
 let maskWatch = null;
 function startMaskWatch(item) { maskWatch = { item, checks: 0, lastT: -1, lastAt: 0 }; syncControls(); }
 function stopMaskWatch() { if (maskWatch) { maskWatch = null; syncControls(); } }
@@ -2424,8 +2489,8 @@ for (const id of ['videoInput', 'imageInput']) {
   const lab = document.querySelector(`label[for="${id}"]`);
   lab.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $(id).click(); } });
 }
-$('proj').addEventListener('change', (e) => setS({ proj: e.target.value }));
-$('stereo').addEventListener('change', (e) => setS({ stereo: e.target.value }));
+$('proj').addEventListener('change', (e) => setFormat({ proj: e.target.value }));
+$('stereo').addEventListener('change', (e) => setFormat({ stereo: e.target.value }));
 $('swap').addEventListener('change', (e) => setS({ swap: e.target.checked }));
 $('flatFov').addEventListener('input', (e) => setS({ flatFov: +e.target.value }));
 for (const r of document.querySelectorAll('input[name=matte]')) r.addEventListener('change', () => { if (r.checked) { stopMaskWatch(); setS({ matte: r.value }); } });
@@ -2711,8 +2776,8 @@ function panelItems() {
   y += 94;
 
   Hd('VIDEO FORMAT', y); y += 18;
-  B('proj', 40, y, 320, 60, PROJ[S.proj], () => setS({ proj: PROJ_ORDER[(PROJ_ORDER.indexOf(S.proj) + 1) % PROJ_ORDER.length] }));
-  B('stereo', 376, y, 320, 60, STEREO[S.stereo], () => setS({ stereo: STEREO_ORDER[(STEREO_ORDER.indexOf(S.stereo) + 1) % STEREO_ORDER.length] }));
+  B('proj', 40, y, 320, 60, PROJ[S.proj], () => setFormat({ proj: PROJ_ORDER[(PROJ_ORDER.indexOf(S.proj) + 1) % PROJ_ORDER.length] }));
+  B('stereo', 376, y, 320, 60, STEREO[S.stereo], () => setFormat({ stereo: STEREO_ORDER[(STEREO_ORDER.indexOf(S.stereo) + 1) % STEREO_ORDER.length] }));
   B('swap', 712, y, 220, 60, 'Swap eyes', () => setS({ swap: !S.swap }), { active: S.swap });
   B('recenter', 948, y, 212, 60, 'Recenter', recenter);
   y += 76;
@@ -3032,6 +3097,7 @@ renderer.setAnimationLoop(() => {
   const src = current && current.source;
   if (src) src.update(dt, now);
   tickMaskWatch(now);
+  tickFishWatch(now);
   tickSlides(Math.min(1, rawDt));   // slideshows run on real time, even if frames drop
   tickClips();
   if (renderer.xr.isPresenting) {
@@ -3309,7 +3375,7 @@ demo.play();
 boot();
 if (document.fonts) document.fonts.ready.then(() => { panelDirty = true; });
 window.__greenroom = {
-  S, videos, setS, autoKey, selectVideo, detectPacked, pickColorAt, videoSpotAt, panelItems, drawPanel, pcanvas, setVrPage: (p) => { vrPage = p; }, get vrPicking() { return vrPicking; }, addWall, removeAllWalls, rayToYawPitch, raycaster, content, vidU, buildPhotoWall, photoWall,
+  S, videos, setS, autoKey, selectVideo, detectPacked, detectFisheye, get fishWatch() { return fishWatch; }, pickColorAt, videoSpotAt, panelItems, drawPanel, pcanvas, setVrPage: (p) => { vrPage = p; }, get vrPicking() { return vrPicking; }, addWall, removeAllWalls, rayToYawPitch, raycaster, content, vidU, buildPhotoWall, photoWall,
   get walls() { return walls; }, get maskWatch() { return maskWatch; }, get shows() { return shows; }, wallObjs, slideCache, newShow, addToShow, deleteShow, addImages, skipSlide, toggleClipSound, get clipStubs() { return clipStubs; }, bgs,
   setClipLevel, clipLevel, setMainVolume, volTarget, nudgeVolume, vrNotice, hud, hcanvas, get current() { return current; },
   addLink, retryLink, startShare, endShare, removeBg, get links() { return links; }, get bgId() { return S.bgId; },
